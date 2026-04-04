@@ -32,7 +32,7 @@ public class QuickstartWorker {
             threadingStrategy = ThreadingStrategy.VIRTUAL_THREAD_FIRE_AND_FORGET,
             ackStrategy = AckStrategy.IMPLICIT)
     public Map<String, Object> sayHello(Map<String, Object> allVariables) {
-        Object nameVar = allVariables != null ? allVariables.get("name") : null;
+        Object nameVar = allVariables.get("name");
         String who = (nameVar != null && !nameVar.toString().isBlank()) ? nameVar.toString() : "World";
         String greeting = "Hello, " + who + "!";
         logger.info("say-hello: {}", greeting);
