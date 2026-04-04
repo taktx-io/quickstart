@@ -9,9 +9,10 @@ in the TaktX Community Console.
 | Tool | Minimum version | Notes |
 |------|----------------|-------|
 | Docker | 24+ | with Docker Compose v2 (`docker compose`) |
+| Java | 21+ | required to run the local worker jar |
 | curl | any | used by `start-process.sh` |
 
-No JDK or other tools required on the host — everything runs inside Docker.
+The worker runs locally as a prebuilt uber-jar. You only need Maven if you want to rebuild it; the repository includes a Maven Wrapper for that.
 
 ## 5-minute quickstart
 
@@ -23,8 +24,7 @@ cd quickstart
 # 2. Start the TaktX engine and community console
 docker compose up -d
 
-# 3. Build and start the example worker
-#    (downloads ~500 MB of dependencies on first run — subsequent runs use Docker cache)
+# 3. Start the example worker
 ./deploy-worker.sh
 
 # 4. Start 5 process instances
@@ -39,8 +39,8 @@ open http://localhost:3002   # macOS
 
 | Step | What runs |
 |------|-----------|
-| `docker compose up -d` | Kafka, TaktX engine (port 8079), platform service, ingester, console frontend, and nginx reverse proxy (port 3002) |
-| `./deploy-worker.sh` | Builds the quickstart worker image (Java 21 / Quarkus) and starts it. The worker automatically deploys the `quickstart` BPMN process definition to the engine on startup. |
+| `docker compose up -d` | Kafka, TaktX engine (port 8079), platform service, ingester, console frontend, nginx reverse proxy (port 3002), and Kafka UI |
+| `./deploy-worker.sh` | Starts the committed `worker/dist/quickstart-worker.jar` locally. If the jar is missing, the script rebuilds it with `worker/mvnw`. The worker automatically deploys the `quickstart` BPMN process definition to the engine on startup. |
 | `./start-process.sh` | Sends process-start commands to the engine via the worker's REST endpoint. Each instance flows through the **Say Hello** service task, which the worker handles by returning a `greeting` variable. |
 
 ### The quickstart BPMN process
@@ -56,11 +56,30 @@ The **Say Hello** task is handled by the worker. It reads an optional `name` inp
 
 ### `deploy-worker.sh`
 
-Builds the worker Docker image and starts it (Docker Compose `worker` profile).
+Starts the local worker uber-jar in the background, waits for Quarkus readiness at `/q/health/ready`, and writes logs to `worker/run/worker.log`.
+
+If `worker/dist/quickstart-worker.jar` is missing, the script rebuilds it with the Maven Wrapper.
 
 ```bash
 ./deploy-worker.sh
 ```
+
+### `stop-worker.sh`
+
+Stops the locally running worker jar.
+
+```bash
+./stop-worker.sh
+```
+
+### Rebuild the worker jar
+
+```bash
+cd worker
+./mvnw -DskipTests package
+```
+
+This refreshes the committed uber-jar at `worker/dist/quickstart-worker.jar`.
 
 ### `start-process.sh [count] [name]`
 
@@ -82,24 +101,12 @@ Starts one or more process instances.
 | Worker (REST / health) | http://localhost:8081/q/health/ready |
 | Platform Service | http://localhost:8080 |
 | Ingester | http://localhost:8084 |
-
-## Optional: observability stack
-
-Start Kafka UI, Prometheus, and Grafana alongside the base services:
-
-```bash
-COMPOSE_PROFILES=engine,console,observability docker compose up -d
-```
-
-| Service | URL |
-|---------|-----|
 | Kafka UI | http://localhost:8085 |
-| Prometheus | http://localhost:9090 |
-| Grafana (pre-configured) | http://localhost:3000 |
 
 ## Stopping
 
 ```bash
+./stop-worker.sh           # stops the local worker jar
 docker compose down          # stops all containers
 docker compose down -v       # also removes Kafka data volumes
 ```
@@ -110,20 +117,25 @@ docker compose down -v       # also removes Kafka data volumes
 - Browse the TaktX engine REST API at http://localhost:8079/q/swagger-ui/
 - Modify `worker/src/main/resources/bpmn/quickstart.bpmn` to add more BPMN elements
 - Add your own `@JobWorker` methods to `worker/src/main/java/io/taktx/quickstart/QuickstartWorker.java`
-- Rebuild and restart the worker after changes: `./deploy-worker.sh`
+- Rebuild the jar after changes: `cd worker && ./mvnw -DskipTests package`
+- Restart the local worker: `./deploy-worker.sh`
 
 ## Repository structure
 
 ```
 quickstart/
-├── docker-compose.yaml          # Engine, console, and worker services
-├── .env                         # Default COMPOSE_PROFILES
+├── docker-compose.yaml          # Engine, console, and Kafka UI services
+├── .env                         # Optional image override variables
 ├── nginx.conf                   # Reverse proxy configuration
-├── prometheus.yml               # Metrics scrape config (observability profile)
-├── grafana/                     # Grafana dashboard provisioning
+├── deploy-worker.sh             # Start the local worker jar
+├── stop-worker.sh               # Stop the local worker jar
+├── start-process.sh             # Trigger process instances
 ├── worker/                      # Quickstart worker application
-│   ├── Dockerfile               # Multi-stage build (Maven + JRE 21)
+│   ├── mvnw                     # Maven Wrapper launcher (Unix)
+│   ├── mvnw.cmd                 # Maven Wrapper launcher (Windows)
+│   ├── .mvn/wrapper/            # Maven Wrapper support files
 │   ├── pom.xml                  # Maven build descriptor
+│   ├── dist/quickstart-worker.jar      # Committed uber-jar used by deploy-worker.sh
 │   └── src/main/
 │       ├── java/io/taktx/quickstart/
 │       │   ├── Main.java                # Quarkus entry point + BPMN deployment
@@ -132,8 +144,6 @@ quickstart/
 │       └── resources/
 │           ├── application.properties   # Kafka + TaktX configuration
 │           └── bpmn/quickstart.bpmn     # BPMN 2.0 process definition
-├── deploy-worker.sh             # Build and start the worker
-└── start-process.sh             # Trigger process instances
 ```
 
 ## License

@@ -1,6 +1,4 @@
-# Grafana persistent data (written at runtime — do not commit)
-grafana/data/
-
-# Docker build artifacts
+# Maven build artifacts
 worker/target/
-worker/.mvn/
+worker/run/
+/.idea/

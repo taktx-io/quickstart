@@ -32,9 +32,6 @@ services:
 
   taktx:
     image: ${DOCKER_REGISTRY:-ghcr.io}/${DOCKER_ORG:-taktx-io}/taktx-engine:${IMAGE_TAG:-latest}
-    profiles:
-      - engine
-      - full
     ports:
       - 8079:8079
     depends_on:
@@ -53,9 +50,6 @@ services:
 
   taktx-platform-service:
     image: ${DOCKER_REGISTRY:-ghcr.io}/${DOCKER_ORG:-taktx-io}/taktx-community-platform-service:${IMAGE_TAG:-latest}
-    profiles:
-      - console
-      - full
     ports:
       - "8080:8080"
     depends_on:
@@ -78,9 +72,6 @@ services:
 
   taktx-ingester-inmemory:
     image: ${DOCKER_REGISTRY:-ghcr.io}/${DOCKER_ORG:-taktx-io}/taktx-community-ingester-inmemory:${IMAGE_TAG:-latest}
-    profiles:
-      - console
-      - full
     ports:
       - "8084:8084"
     depends_on:
@@ -103,9 +94,6 @@ services:
 
   taktx-console-frontend:
     image: ${DOCKER_REGISTRY:-ghcr.io}/${DOCKER_ORG:-taktx-io}/taktx-community-console-frontend:${IMAGE_TAG:-latest}
-    profiles:
-      - console
-      - full
     ports:
       - "3001:3000"
     depends_on:
@@ -124,9 +112,6 @@ services:
   # Nginx reverse proxy — serves the console at http://localhost:3002
   nginx:
     image: nginx:alpine
-    profiles:
-      - console
-      - full
     ports:
       - "3002:80"
     volumes:
@@ -143,12 +128,8 @@ services:
       retries: 3
       start_period: 5s
 
-  # Optional observability stack — enable with: docker compose --profile observability up -d
   kafka-ui:
     image: 'provectuslabs/kafka-ui:latest'
-    profiles:
-      - observability
-      - full
     ports:
       - '8085:8080'
     depends_on:
@@ -157,41 +138,3 @@ services:
       - KAFKA_CLUSTERS_0_NAME=local
       - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9094
 
-  prometheus:
-    image: prom/prometheus
-    profiles:
-      - observability
-      - full
-    ports:
-      - 9090:9090
-    volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml
-
-  grafana:
-    image: grafana/grafana
-    profiles:
-      - observability
-      - full
-    ports:
-      - 3000:3000
-    volumes:
-      - "./grafana/data:/var/lib/grafana"
-      - "./grafana/provisioning:/etc/grafana/provisioning"
-    environment:
-      - GF_AUTH_ANONYMOUS_ENABLED=true
-      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
-
-  # The quickstart worker — built locally and started with ./deploy-worker.sh
-  worker:
-    build: ./worker
-    profiles:
-      - worker
-    ports:
-      - "8081:8081"
-    depends_on:
-      taktx:
-        condition: service_healthy
-    environment:
-      - BOOTSTRAP_SERVERS=kafka:9094
-      - TAKTX_ENGINE_TENANT_ID=acme
-      - TAKTX_ENGINE_NAMESPACE=default
